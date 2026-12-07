@@ -118,8 +118,16 @@ def redondear_mil(valor: float) -> int:
     return int(d.quantize(Decimal(1), rounding=ROUND_HALF_UP)) * 1000
 
 
-def es_pj(nombre: str | None) -> bool:
+def es_pj(nombre: str | None, nit: str | None = None) -> bool:
+    """Persona jurídica: NIT de 9 dígitos que empieza por 8 o 9; sin NIT, por la razón social."""
+    digitos = re.sub(r"\D", "", str(nit or "").split("-")[0])
+    if digitos:
+        return len(digitos) == 9 and digitos[0] in "89"
     return bool(nombre and RE_PJ.search(nombre))
+
+
+def normalizar(texto: str) -> str:
+    return re.sub(r"\s+", " ", str(texto or "")).strip().lower()
 
 
 def num(v) -> float:
@@ -226,6 +234,65 @@ def leer_auxiliar(ruta: Path, hoja: str | None = None) -> tuple[list[LineaAux], 
     return mejor[1], mejor[2]
 
 
+@dataclass
+class LineaBase:
+    impuesto: str      # nombre del grupo en Siigo, ej. "Retefuente 11% Comisiones"
+    comprobante: str
+    nit: str
+    tercero: str
+    fecha: str
+    base: float        # base neta (base - base devolución)
+    retencion: float   # retención neta (impuesto - impuesto devolución)
+
+
+def leer_bases(ruta: Path, hoja: str | None = None) -> tuple[list[LineaBase], float | None, bool, str]:
+    """Lee el 'Informe impuestos detallados' de Siigo.
+
+    Devuelve (líneas, base_salarios_manual, tiene_nit, hoja). La base de salarios se toma de la
+    fila 'Salarios y pagos laborales' si el usuario la agregó al informe (como en el libro anual).
+    """
+    wb = openpyxl.load_workbook(ruta, data_only=True, read_only=True)
+    hojas = [wb[hoja]] if hoja else wb.worksheets
+    candidatas = []
+    for ws in hojas:
+        fila, textos = _buscar_encabezado(ws, ["comprobante", "nombre tercero", "base compras"])
+        if fila:
+            candidatas.append((ws, fila, textos))
+    if not candidatas:
+        raise SystemExit(f"No encontré el 'Informe impuestos detallados' (columnas Comprobante, Nombre tercero, "
+                         f"Base compras) en {ruta.name}")
+    ws, fila, textos = candidatas[-1]
+
+    def col(prefijo):
+        return next((j for j, t in enumerate(textos) if t.startswith(prefijo)), None)
+
+    i_comp, i_nit, i_ter, i_fec = col("comprobante"), col("identificaci"), col("nombre tercero"), col("fecha")
+    i_base, i_imp = col("base compras"), col("valor impuesto compras")
+    i_bdev, i_idev = col("base devolución"), col("valor impuesto devolución")
+    lineas, grupo, base_sal = [], None, None
+    for r in ws.iter_rows(min_row=fila + 1, values_only=True):
+        primera = str(r[i_comp] or "").strip()
+        if primera.lower().startswith("impuesto:"):
+            grupo = re.sub(r"\s+", " ", primera.split(":", 1)[1]).strip()
+            continue
+        if primera.lower().startswith("salarios y pagos"):
+            # Fila digitada a mano: no siempre respeta las columnas; la base es el primer número
+            numeros = [num(c) for c in r[1:] if isinstance(c, (int, float))]
+            base_sal = numeros[0] if numeros else None
+            continue
+        if primera.lower().startswith(("tipo:", "procesado")) or not primera or grupo is None:
+            continue
+        if not re.match(r"^[A-Z]{1,4}-\d", primera):
+            continue
+        lineas.append(LineaBase(
+            impuesto=grupo, comprobante=primera,
+            nit=str(r[i_nit] or "").strip() if i_nit is not None else "",
+            tercero=str(r[i_ter] or "").strip(), fecha=str(r[i_fec] or ""),
+            base=num(r[i_base]) - (num(r[i_bdev]) if i_bdev is not None else 0),
+            retencion=num(r[i_imp]) - (num(r[i_idev]) if i_idev is not None else 0)))
+    return lineas, base_sal, i_nit is not None, ws.title
+
+
 def leer_declaracion_pdf(ruta: Path) -> dict[int, int]:
     """Extrae (casilla -> valor) del PDF del formulario 350 (mejor esfuerzo)."""
     try:
@@ -269,13 +336,15 @@ class Resultado:
     formulario: dict[int, int] = field(default_factory=dict)
     cuadre: dict = field(default_factory=dict)
     comparacion: list[tuple] = field(default_factory=list)
+    bases_detalle: list[tuple] = field(default_factory=list)
 
     def alerta(self, nivel: str, texto: str):
         self.alertas.append((nivel, texto))
 
 
 def procesar(cfg: dict, balance: dict[str, CuentaBalance], aux: list[LineaAux] | None,
-             periodo: str, base_salarios: float | None, declaracion: dict[int, int] | None) -> Resultado:
+             periodo: str, base_salarios: float | None, declaracion: dict[int, int] | None,
+             bases: list[LineaBase] | None = None, base_salarios_informe: float | None = None) -> Resultado:
     res = Resultado(periodo=periodo)
     anio = int(periodo[:4])
     uvt = cfg["uvt"].get(anio)
@@ -291,7 +360,8 @@ def procesar(cfg: dict, balance: dict[str, CuentaBalance], aux: list[LineaAux] |
         for l in aux:
             aux_por_cuenta[l.codigo].append(l)
 
-    # ---- 1. Retenciones de la 2365 desde el balance --------------------------------
+    # ---- 1. Retenciones de la 2365 desde el balance (fuente de verdad del valor) -----
+    movs = []  # (codigo, nombre, concepto, tarifa, tipo_defecto, movimiento)
     for codigo, c in sorted(balance.items()):
         if not (codigo.startswith("2365") and len(codigo) == 8) or codigo.startswith(excluidas):
             continue
@@ -306,25 +376,84 @@ def procesar(cfg: dict, balance: dict[str, CuentaBalance], aux: list[LineaAux] |
             conf = {"concepto": concepto, "tarifa": tarifa, "tipo": "PJ"}
             res.alerta("ALTA", f"Cuenta {codigo} '{c.nombre}' no está configurada: se asumió concepto "
                                f"'{concepto}', tarifa {tarifa}. Agréguela a config/*.yaml.")
-        concepto, tarifa, tipo = conf["concepto"], conf.get("tarifa"), conf.get("tipo", "PJ")
+        movs.append((codigo, c.nombre, conf["concepto"], conf.get("tarifa"), conf.get("tipo", "PJ"), mov))
 
-        # Partición PJ/PN con el auxiliar, si cuadra con el balance
-        partes = {tipo: mov}
+    especiales = ("rentas_trabajo", "autorretencion_especial")
+
+    # ---- 1a. Distribución PJ/PN y bases desde el informe de bases (si se entregó) ---
+    cubiertos: set[str] = set()
+    if bases:
+        mapa_imp = {normalizar(k): v for k, v in cfg.get("impuestos_siigo", {}).items()}
+        por_concepto: dict[str, list[LineaBase]] = collections.defaultdict(list)
+        for lb in bases:
+            concepto = mapa_imp.get(normalizar(lb.impuesto))
+            if concepto is None:
+                if abs(lb.retencion) > 0.005:
+                    res.alerta("ALTA", f"Informe de bases: el impuesto '{lb.impuesto}' no está en "
+                                       f"'impuestos_siigo' de la configuración ({lb.comprobante}, {lb.tercero}). "
+                                       f"Agréguelo para saber a qué renglón del 350 corresponde.")
+                continue
+            por_concepto[concepto].append(lb)
+            res.bases_detalle.append((lb.impuesto, NOMBRES.get(concepto, concepto), lb.comprobante, lb.fecha,
+                                      lb.nit, lb.tercero, "PJ" if es_pj(lb.tercero, lb.nit) else "PN",
+                                      lb.base, lb.retencion))
+        conceptos_bal = collections.defaultdict(list)
+        for m in movs:
+            if m[2] not in especiales:
+                conceptos_bal[m[2]].append(m)
+        for concepto in sorted(set(conceptos_bal) | set(por_concepto)):
+            lineas = por_concepto.get(concepto, [])
+            cuentas = conceptos_bal.get(concepto, [])
+            ret_bal = sum(m[5] for m in cuentas)
+            if not lineas:
+                continue  # se resuelve con el auxiliar (1b)
+            cubiertos.add(concepto)
+            porti = collections.defaultdict(lambda: [0.0, 0.0])
+            for lb in lineas:
+                t = "PJ" if es_pj(lb.tercero, lb.nit) else "PN"
+                porti[t][0] += lb.base
+                porti[t][1] += lb.retencion
+            ret_inf = sum(v[1] for v in porti.values())
+            if abs(ret_inf - ret_bal) > tol:
+                res.alerta("ALTA", f"{NOMBRES.get(concepto, concepto)}: el informe de bases suma retención "
+                                   f"{ret_inf:,.0f} y el balance {ret_bal:,.0f} (dif. {ret_bal - ret_inf:,.0f}). "
+                                   f"Se declara la retención del balance repartida en la proporción PJ/PN del "
+                                   f"informe; revise la base.")
+            if porti.get("PN") and abs(porti["PN"][1]) > 0.005:
+                nombres = sorted({lb.tercero for lb in lineas if not es_pj(lb.tercero, lb.nit)})
+                res.alerta("MEDIA", f"{NOMBRES.get(concepto, concepto)}: personas naturales (columna PN del 350): "
+                                    f"{', '.join(nombres)}.")
+            for t, (b, r) in sorted(porti.items()):
+                if abs(r) < 0.005 and abs(b) < 0.005:
+                    continue
+                ret = ret_bal * (r / ret_inf) if ret_inf else 0.0
+                res.renglones.append(Renglon(", ".join(m[0] for m in cuentas) or "(sin cuenta)",
+                                             "Informe impuestos detallados", concepto, t,
+                                             (r / b) if b else None, ret, b, "informe de bases (Siigo)"))
+
+    # ---- 1b. Cuentas no cubiertas por el informe: PJ/PN con el auxiliar --------------
+    for codigo, nombre, concepto, tarifa, tipo, mov in movs:
+        if concepto in cubiertos:
+            continue
+        partes: dict[str, float] = {tipo: mov}
         lineas = aux_por_cuenta.get(codigo, [])
-        if lineas and concepto not in ("rentas_trabajo", "autorretencion_especial"):
-            mov_aux = sum(l.credito - l.debito for l in lineas)
-            if abs(mov_aux - mov) <= 1:
-                partes = collections.defaultdict(float)
-                for l in lineas:
-                    partes["PJ" if es_pj(l.tercero) else "PN"] += l.credito - l.debito
-                if partes.get("PN"):
-                    nombres = sorted({l.tercero for l in lineas if not es_pj(l.tercero)})
-                    res.alerta("MEDIA", f"Cuenta {codigo}: terceros clasificados como persona natural "
-                                        f"(columna PN del 350): {', '.join(nombres)}. Verifique.")
+        if concepto not in especiales:
+            if not lineas:
+                res.alerta("ALTA", f"Cuenta {codigo} '{nombre}': no hay detalle por tercero en el auxiliar ni en el "
+                                   f"informe de bases; se asumió todo como {tipo}.")
             else:
-                res.alerta("ALTA", f"Cuenta {codigo} '{c.nombre}': el auxiliar suma {mov_aux:,.2f} y el balance "
-                                   f"{mov:,.2f} (dif. {mov - mov_aux:,.2f}). El auxiliar no está actualizado o hay "
-                                   f"reclasificaciones; se usa el balance.")
+                pn = sum(l.credito - l.debito for l in lineas if not es_pj(l.tercero))
+                partes = {"PN": pn, "PJ": mov - pn}
+                mov_aux = sum(l.credito - l.debito for l in lineas)
+                if abs(mov_aux - mov) > 1:
+                    res.alerta("ALTA", f"Cuenta {codigo} '{nombre}': el auxiliar suma {mov_aux:,.2f} y el balance "
+                                       f"{mov:,.2f} (dif. {mov - mov_aux:,.2f}). El auxiliar no está actualizado o "
+                                       f"hay reclasificaciones; la diferencia se asignó a persona jurídica.")
+                if abs(pn) > 0.005:
+                    nombres = sorted({l.tercero for l in lineas if not es_pj(l.tercero)})
+                    res.alerta("MEDIA", f"Cuenta {codigo}: personas naturales (columna PN del 350): "
+                                        f"{', '.join(nombres)}. Clasificado por nombre; entregue el informe de "
+                                        f"bases con NIT para mayor precisión.")
         for t, valor in partes.items():
             if abs(valor) < 0.005:
                 continue
@@ -332,19 +461,23 @@ def procesar(cfg: dict, balance: dict[str, CuentaBalance], aux: list[LineaAux] |
                 base, fuente = valor / tarifa, f"retención / {tarifa:.2%}"
             else:
                 base, fuente = None, "pendiente"
-            res.renglones.append(Renglon(codigo, c.nombre, concepto, t, tarifa, valor, base, fuente))
+            res.renglones.append(Renglon(codigo, nombre, concepto, t, tarifa, valor, base, fuente))
 
     # ---- 2. Salarios ----------------------------------------------------------------
     sal = [r for r in res.renglones if r.concepto == "rentas_trabajo"]
     if sal:
-        base = base_salarios if base_salarios is not None else cfg.get("salarios", {}).get("base_por_defecto")
+        if base_salarios is not None:
+            base, fuente = base_salarios, "--base-salarios"
+        elif base_salarios_informe:
+            base, fuente = base_salarios_informe, "informe de bases (fila 'Salarios y pagos laborales')"
+        else:
+            base, fuente = cfg.get("salarios", {}).get("base_por_defecto"), "config (base_por_defecto)"
+            res.alerta("MEDIA", f"Base de salarios (casilla 77) tomada de la configuración: {base:,.0f}. "
+                                f"Confírmela con la nómina del mes o pásela con --base-salarios.")
         total_ret = sum(r.retencion for r in sal)
         for r in sal:
             r.base = base * (r.retencion / total_ret) if base and total_ret else None
-            r.fuente_base = "--base-salarios" if base_salarios is not None else "config (base_por_defecto)"
-        if base_salarios is None:
-            res.alerta("MEDIA", f"Base de salarios (casilla 77) tomada de la configuración: {base:,.0f}. "
-                                f"Confírmela con la nómina del mes o pásela con --base-salarios.")
+            r.fuente_base = fuente
         prefijo = cfg.get("salarios", {}).get("prefijo_comprobante_nomina", "")
         if aux:
             for codigo in {r.cuenta for r in sal}:
@@ -556,6 +689,20 @@ def escribir_excel(res: Resultado, cfg: dict, ruta: Path):
             row[5].number_format = row[6].number_format = "#,##0.00"
         anchos(ws, [14, 12, 30, 8, 10, 16, 16])
 
+    # Bases por tercero
+    if res.bases_detalle:
+        ws = wb.create_sheet("Bases por tercero")
+        encabezado(ws, "Informe impuestos detallados - clasificación PJ/PN",
+                   ["Impuesto Siigo", "Concepto 350", "Comprobante", "Fecha", "Identificación", "Tercero",
+                    "Tipo", "Base neta", "Retención neta"])
+        for b in res.bases_detalle:
+            ws.append(list(b))
+            ws.cell(ws.max_row, 8).number_format = ws.cell(ws.max_row, 9).number_format = "#,##0.00"
+            if b[6] == "PN":
+                for cell in ws[ws.max_row]:
+                    cell.fill = alerta_fill["MEDIA"]
+        anchos(ws, [30, 26, 13, 12, 14, 34, 6, 15, 14])
+
     # Salarios
     if res.salarios:
         ws = wb.create_sheet("Salarios")
@@ -638,8 +785,12 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--balance", required=True, type=Path)
     p.add_argument("--hoja-balance")
-    p.add_argument("--auxiliar", type=Path)
+    p.add_argument("--auxiliar", required=True, type=Path,
+                   help="Movimiento auxiliar por cuenta contable del mes (obligatorio)")
     p.add_argument("--hoja-auxiliar")
+    p.add_argument("--bases", type=Path,
+                   help="Informe impuestos detallados de Siigo (bases por tercero, idealmente con Identificación)")
+    p.add_argument("--hoja-bases")
     p.add_argument("--declaracion", type=Path, help="PDF del borrador del formulario 350")
     p.add_argument("--periodo", required=True, help="AAAA-MM, ej. 2026-11")
     p.add_argument("--base-salarios", type=float, help="Base de pagos laborales (casilla 77)")
@@ -651,10 +802,18 @@ def main():
 
     cfg = yaml.safe_load(a.config.read_text(encoding="utf-8"))
     balance, hoja_b = leer_balance(a.balance, a.hoja_balance)
-    aux, hoja_a = leer_auxiliar(a.auxiliar, a.hoja_auxiliar) if a.auxiliar else (None, None)
+    aux, hoja_a = leer_auxiliar(a.auxiliar, a.hoja_auxiliar)
+    bases, base_sal_inf, tiene_nit, hoja_bs = (leer_bases(a.bases, a.hoja_bases) if a.bases
+                                               else (None, None, False, None))
     decl = leer_declaracion_pdf(a.declaracion) if a.declaracion else None
 
-    res = procesar(cfg, balance, aux, a.periodo, a.base_salarios, decl)
+    res = procesar(cfg, balance, aux, a.periodo, a.base_salarios, decl, bases, base_sal_inf)
+    if a.bases and not tiene_nit:
+        res.alerta("MEDIA", "El informe de bases no trae la columna 'Identificación': la clasificación PJ/PN se "
+                            "hizo por la razón social. Descárguelo de Siigo con la identificación del tercero.")
+    if not a.bases:
+        res.alerta("MEDIA", "No se entregó el informe de bases (Informe impuestos detallados): las bases se "
+                            "calcularon como retención / tarifa y la clasificación PJ/PN salió del auxiliar.")
     carpeta = a.salida / a.periodo
     carpeta.mkdir(parents=True, exist_ok=True)
     xlsx = carpeta / f"rtefte_{a.periodo}_papel_trabajo.xlsx"
@@ -662,7 +821,8 @@ def main():
     escribir_excel(res, cfg, xlsx)
     texto = escribir_informe(res, cfg, md, {
         "Balance": f"{a.balance.name} [{hoja_b}]",
-        "Auxiliar": f"{a.auxiliar.name} [{hoja_a}]" if a.auxiliar else None,
+        "Auxiliar": f"{a.auxiliar.name} [{hoja_a}]",
+        "Informe de bases": f"{a.bases.name} [{hoja_bs}]" if a.bases else None,
         "Declaración": a.declaracion.name if a.declaracion else None})
     print(texto)
     print(f"\nArchivos: {xlsx}\n          {md}")

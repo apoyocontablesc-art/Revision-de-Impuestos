@@ -28,6 +28,17 @@ cuentas_2365:
   "23654001": {concepto: compras, tarifa: 0.025, tipo: PJ}
   "23657501": {concepto: autorretencion_especial, tarifa: 0.012, tipo: PJ}
 
+# Grupos "Impuesto: ..." del Informe impuestos detallados de Siigo -> concepto del 350.
+# Si aparece un grupo nuevo con movimiento, el proceso avisa para agregarlo aquí.
+impuestos_siigo:
+  "Retefuente 0.1%": compras
+  "Retefuente 1%": servicios
+  "Retefuente 11% Comisiones": comisiones
+  "Retefuente 2.5%": compras
+  "Retefuente 3.5% Licenciamiento": honorarios
+  "Retefuente 4%": servicios
+  "Retefuente 4% alquler bienes muebles": arrendamientos
+
 # Cuentas que NO son retenciones del mes (pagos a la DIAN)
 cuentas_excluidas: ["236595"]
 
