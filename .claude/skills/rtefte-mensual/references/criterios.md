@@ -53,9 +53,12 @@ Recomendar **no firmar** mientras haya alertas ALTA sin resolver o sin justifica
 
 ## 4. Lecciones de meses anteriores
 
+Noviembre 2026: el usuario indicó ignorarlo (lo maneja por fuera). No reportarlo como pendiente ni pedir
+sus ajustes; las notas siguientes quedan solo como referencia de criterio.
+
 - Nov-2026: Julián Vargas Arango, retención correcta $298.124 (la nómina CC-992-1513 decía $231.989; ajuste
   CC-1-872 por $66.135). Confirmado por el usuario. Verificar que la nómina electrónica refleje $298.124.
 - Nov-2026: 33 de 44 facturas que superan 10 UVT tenían varias líneas; autorretención correcta ≈ $366.279 vs
-  $130.519 contabilizada. Pendiente revisar sep y oct de 2026 con el mismo criterio.
+  $130.519 contabilizada. (Referencia de criterio; no hay pendiente.)
 - Nov-2026: el informe de bases venía sin la columna Identificación; pedirla siempre.
 - Ene-2026: había PN en servicios 1% (documentos soporte) y en compras 2,5% (Olga Cecilia Rivera).
