@@ -17,6 +17,13 @@ pedirlo antes de ejecutar. La declaración en PDF es opcional.
    en lenguaje contable, con la recomendación de firmar o no.
 4. Si aparece una cuenta 2365 nueva o cambian tarifas o UVT, actualizar `config/pluspower.yaml` y hacer commit.
 
+## Vencimientos
+
+NIT 901534511 → último dígito 1 → vence el **séptimo día hábil** del mes siguiente al periodo
+(art. 1.6.1.13.2.33 DUR 1625/2016, modif. Decreto 2229 de 2023). Calcular con festivos de Colombia
+(`pip install holidays`). Nov-2026 vence el 10-dic-2026; dic-2026 vence el 13-ene-2027.
+La declaración presentada sin pago total no produce efecto legal.
+
 ## Criterios acordados con el usuario
 
 - La autorretención especial aplica bases mínimas (C.E. Sección Cuarta, 25-sep-2026, exp. 30246),
