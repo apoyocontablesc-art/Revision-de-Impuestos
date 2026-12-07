@@ -794,8 +794,9 @@ def main():
     p.add_argument("--declaracion", type=Path, help="PDF del borrador del formulario 350")
     p.add_argument("--periodo", required=True, help="AAAA-MM, ej. 2026-11")
     p.add_argument("--base-salarios", type=float, help="Base de pagos laborales (casilla 77)")
-    p.add_argument("--config", type=Path, default=Path(__file__).resolve().parent.parent / "config" / "pluspower.yaml")
-    p.add_argument("--salida", type=Path, default=Path(__file__).resolve().parent.parent / "salidas")
+    p.add_argument("--config", type=Path, default=Path(__file__).resolve().parent.parent / "assets" / "pluspower.yaml")
+    p.add_argument("--salida", type=Path, default=Path.cwd() / "salidas",
+                   help="Carpeta de resultados (por defecto ./salidas)")
     a = p.parse_args()
     if not re.fullmatch(r"\d{4}-\d{2}", a.periodo):
         raise SystemExit("--periodo debe tener formato AAAA-MM")

@@ -19,7 +19,7 @@ retención / tarifa y clasifica PJ/PN por la razón social (avisa con una alerta
 ## Cómo se ejecuta
 
 ```bash
-python3 rtefte/procesar_rtefte.py --periodo 2026-12 \
+python3 .claude/skills/rtefte-mensual/scripts/procesar_rtefte.py --periodo 2026-12 \
   --balance entradas/2026-12/balance.xlsx \
   --auxiliar entradas/2026-12/auxiliar.xlsx \
   --bases entradas/2026-12/impuestos_detallados.xlsx \
@@ -50,7 +50,7 @@ Resultados en `salidas/<periodo>/`:
 
 ## Configuración
 
-`config/pluspower.yaml` contiene el NIT, la UVT de cada año, el mapeo de cuentas auxiliares de
+`.claude/skills/rtefte-mensual/assets/pluspower.yaml` contiene el NIT, la UVT de cada año, el mapeo de cuentas auxiliares de
 la 2365 a conceptos y tarifas, los umbrales de autorretención y el prefijo de los comprobantes de nómina.
 **Cada enero** actualice la UVT. **Cuando se cree una cuenta nueva** en la 2365, agréguela al mapeo
 (el proceso avisa si encuentra una cuenta sin configurar).
