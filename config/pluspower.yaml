@@ -1,0 +1,59 @@
+# Configuración de retención en la fuente - SUPLEMENTOS PLUSPOWER S.A.S.
+# Revise este archivo cada enero (UVT, tarifas) o cuando se creen cuentas nuevas en la 2365.
+
+empresa:
+  razon_social: SUPLEMENTOS PLUSPOWER S.A.S.
+  nit: "901534511"
+  dv: "2"
+  actividad_economica: "4799"
+
+# Valor de la UVT del año gravable
+uvt:
+  2026: 52374
+
+# Mapeo de cuentas auxiliares de la 2365 a conceptos del formulario 350.
+#   concepto: rentas_trabajo | honorarios | comisiones | servicios | rendimientos |
+#             arrendamientos | regalias | compras | otros | autorretencion_especial | ...
+#   tarifa:   tarifa de retención (para calcular la base = retención / tarifa).
+#             null = la base se toma de otra fuente (ej. salarios).
+#   tipo:     PJ (persona jurídica) o PN (persona natural) por defecto. Si se pasa el
+#             auxiliar, cada tercero se clasifica por su nombre (S.A.S, LTDA, S.A., ...).
+cuentas_2365:
+  "23650501": {concepto: rentas_trabajo, tarifa: null, tipo: PN}
+  "23651505": {concepto: honorarios, tarifa: 0.035, tipo: PJ}   # "3,5% Licenciamiento" - evaluar si va en regalias
+  "23652001": {concepto: comisiones, tarifa: 0.11, tipo: PJ}
+  "23652002": {concepto: comisiones, tarifa: 0.11, tipo: PJ}    # devolución comisiones (resta)
+  "23652503": {concepto: servicios, tarifa: 0.04, tipo: PJ}
+  "23652505": {concepto: servicios, tarifa: 0.01, tipo: PJ}
+  "23654001": {concepto: compras, tarifa: 0.025, tipo: PJ}
+  "23657501": {concepto: autorretencion_especial, tarifa: 0.012, tipo: PJ}
+
+# Cuentas que NO son retenciones del mes (pagos a la DIAN)
+cuentas_excluidas: ["236595"]
+
+# Retención de IVA (casilla 131): prefijos de cuenta
+cuentas_reteiva: ["2367"]
+
+salarios:
+  # Prefijo de los comprobantes de nómina. Asientos en 23650501 con otro prefijo
+  # se marcan como ajuste manual para revisar.
+  prefijo_comprobante_nomina: "CC-992"
+  # Base de pagos laborales (casilla 77). Si no se pasa --base-salarios se usa este valor
+  # (actualícelo si cambia la nómina de los empleados con retención).
+  base_por_defecto: 12394000
+
+# Autorretención especial (art. 1.2.6.8 DUR 1625/2016).
+# Bases mínimas por cuenta de ingreso, en UVT (Sentencia C.E. 25-sep-2026, exp. 30246:
+# las cuantías mínimas sí aplican). El umbral se mide por FACTURA (comprobante agrupado),
+# no por línea del auxiliar.
+autorretencion:
+  tarifa: 0.012
+  cuentas_ingreso:
+    "4135": {umbral_uvt: 10, descripcion: "Ventas (compras para el pagador)"}
+    "4180": {umbral_uvt: 2, descripcion: "Servicios - fletes"}
+  # Cuentas de ingreso excluidas del cálculo (ej. intereses bancarios ya sometidos a retención)
+  cuentas_excluidas: ["4210", "4295"]
+  devoluciones: ["4175"]
+
+# Diferencia tolerada (en pesos) antes de levantar una alerta
+tolerancia: 1000
