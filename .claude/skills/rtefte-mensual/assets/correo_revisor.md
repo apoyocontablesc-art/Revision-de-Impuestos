@@ -1,8 +1,8 @@
-Asunto: RE: declaracion rtefte {mes}/{año} pluspower - para firma rv
+Asunto: RE: declaracion rtefte {mes}/{año} {empresa} - para firma rv
 
 Buenas tardes,
 
-Revisé la declaración de retención en la fuente de {mes} de {año} de SUPLEMENTOS PLUSPOWER S.A.S. contra el
+Revisé la declaración de retención en la fuente de {mes} de {año} de {razon_social} contra el
 balance de prueba, el movimiento auxiliar y el informe de bases. Vence el {fecha_vencimiento}.
 
 {SI NO HAY ALERTAS ALTA:}

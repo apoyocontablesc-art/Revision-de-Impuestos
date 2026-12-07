@@ -6,7 +6,7 @@ El plazo es el día hábil N del mes siguiente al periodo, según el último dí
 1→7º, 2→8º, 3→9º, 4→10º, 5→11º, 6→12º, 7→13º, 8→14º, 9→15º, 0→16º.
 El periodo de diciembre vence en enero del año siguiente.
 
-Uso:  python3 vencimiento.py --periodo 2026-11 [--nit 901534511] [--hoy 2026-12-07] [--anio 2027]
+Uso:  python3 vencimiento.py --empresa suplecol --periodo 2026-11 [--hoy 2026-12-07] [--anio 2027]
 """
 import argparse
 import datetime as dt
@@ -57,10 +57,15 @@ def main():
     a = argparse.ArgumentParser()
     a.add_argument("--periodo", help="AAAA-MM del periodo a declarar")
     a.add_argument("--anio", type=int, help="Imprime el calendario de los 12 periodos de ese año")
+    a.add_argument("--empresa", help="Clave de assets/empresas/<empresa>.yaml; toma el NIT de ahí")
     a.add_argument("--nit", default="901534511")
     a.add_argument("--hoy", help="AAAA-MM-DD (por defecto hoy)")
     x = a.parse_args()
     hoy = dt.date.fromisoformat(x.hoy) if x.hoy else dt.date.today()
+    if x.empresa:
+        import pathlib, re
+        cfg = (pathlib.Path(__file__).resolve().parent.parent / "assets" / "empresas" / f"{x.empresa}.yaml").read_text()
+        x.nit = re.search(r'nit:\s*"?(\d+)', cfg).group(1)
     if x.anio:
         for m in range(1, 13):
             v = vencimiento(f"{x.anio}-{m:02d}", x.nit)

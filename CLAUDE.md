@@ -3,7 +3,7 @@
 Para cualquier tarea de retención en la fuente usar la skill `rtefte-mensual`
 (`.claude/skills/rtefte-mensual/`), que contiene el flujo completo, los scripts y los criterios.
 
-Repositorio de revisión de impuestos de SUPLEMENTOS PLUSPOWER S.A.S. (NIT 901534511-2). Responder en español.
+Repositorio de revisión de impuestos de SUPLEMENTOS PLUSPOWER S.A.S. (NIT 901534511-2) y SUPLEMENTOS DE COLOMBIA S.A.S. - Suplecol (NIT 901343973-1). Don Elkin sube cada mes los archivos de retefuente a Drive, carpeta Retefuente/2026. Responder en español.
 
 ## Proceso mensual de retención en la fuente
 
@@ -18,7 +18,7 @@ pedirlo antes de ejecutar. La declaración en PDF es opcional.
    - Si el usuario no da la base de salarios, preguntarla o advertir que se usó la de la configuración.
 3. Enviar al usuario el papel de trabajo (`salidas/AAAA-MM/*.xlsx`) y un resumen de las alertas ALTA
    en lenguaje contable, con la recomendación de firmar o no.
-4. Si aparece una cuenta 2365 nueva o cambian tarifas o UVT, actualizar `.claude/skills/rtefte-mensual/assets/pluspower.yaml` y hacer commit.
+4. Si aparece una cuenta 2365 nueva o cambian tarifas o UVT, actualizar `.claude/skills/rtefte-mensual/assets/empresas/<empresa>.yaml` y hacer commit.
 
 ## Vencimientos
 

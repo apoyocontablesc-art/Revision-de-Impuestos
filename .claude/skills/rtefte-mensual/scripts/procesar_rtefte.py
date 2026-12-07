@@ -275,6 +275,10 @@ def leer_bases(ruta: Path, hoja: str | None = None) -> tuple[list[LineaBase], fl
         if primera.lower().startswith("impuesto:"):
             grupo = re.sub(r"\s+", " ", primera.split(":", 1)[1]).strip()
             continue
+        if any(isinstance(c, str) and "total rentas laborales" in c.lower() for c in r):
+            numeros = [num(c) for c in r if isinstance(c, (int, float))]
+            base_sal = numeros[0] if numeros else base_sal
+            continue
         if primera.lower().startswith("salarios y pagos"):
             # Fila digitada a mano: no siempre respeta las columnas; la base es el primer número
             numeros = [num(c) for c in r[1:] if isinstance(c, (int, float))]
@@ -378,6 +382,17 @@ def procesar(cfg: dict, balance: dict[str, CuentaBalance], aux: list[LineaAux] |
                                f"'{concepto}', tarifa {tarifa}. Agréguela a config/*.yaml.")
         movs.append((codigo, c.nombre, conf["concepto"], conf.get("tarifa"), conf.get("tipo", "PJ"), mov))
 
+    # Saldos iniciales en auxiliares de retención: reclasificaciones de meses anteriores que el
+    # borrador puede estar declarando por saldo final en lugar de por movimiento del mes.
+    arrastres = [(k, c) for k, c in sorted(balance.items())
+                 if k.startswith("2365") and len(k) == 8 and not k.startswith(excluidas) and abs(c.saldo_inicial) > 0.5]
+    if arrastres:
+        detalle = "; ".join(f"{k} {c.nombre} saldo inicial {c.saldo_inicial:,.2f}" for k, c in arrastres)
+        res.alerta("MEDIA", f"Auxiliares de la 2365 con saldo inicial (arrastre de meses anteriores): {detalle}. "
+                            f"El proceso declara el movimiento del mes; si el borrador usa el saldo final, la "
+                            f"diferencia entre conceptos viene de aquí. Verificar el origen de la reclasificación.")
+        res.cuadre["arrastres_2365"] = sum(c.saldo_inicial for _, c in arrastres)
+
     especiales = ("rentas_trabajo", "autorretencion_especial")
 
     # ---- 1a. Distribución PJ/PN y bases desde el informe de bases (si se entregó) ---
@@ -387,6 +402,8 @@ def procesar(cfg: dict, balance: dict[str, CuentaBalance], aux: list[LineaAux] |
         por_concepto: dict[str, list[LineaBase]] = collections.defaultdict(list)
         for lb in bases:
             concepto = mapa_imp.get(normalizar(lb.impuesto))
+            if concepto == "ignorar":
+                continue
             if concepto is None:
                 if abs(lb.retencion) > 0.005:
                     res.alerta("ALTA", f"Informe de bases: el impuesto '{lb.impuesto}' no está en "
@@ -794,14 +811,22 @@ def main():
     p.add_argument("--declaracion", type=Path, help="PDF del borrador del formulario 350")
     p.add_argument("--periodo", required=True, help="AAAA-MM, ej. 2026-11")
     p.add_argument("--base-salarios", type=float, help="Base de pagos laborales (casilla 77)")
-    p.add_argument("--config", type=Path, default=Path(__file__).resolve().parent.parent / "assets" / "pluspower.yaml")
+    p.add_argument("--empresa", default="pluspower",
+                   help="Clave de la empresa: archivo assets/empresas/<empresa>.yaml (pluspower, suplecol, ...)")
+    p.add_argument("--config", type=Path, help="Ruta explícita de configuración (anula --empresa)")
     p.add_argument("--salida", type=Path, default=Path.cwd() / "salidas",
-                   help="Carpeta de resultados (por defecto ./salidas)")
+                   help="Carpeta de resultados; se guarda en <salida>/<empresa>/<periodo>")
     a = p.parse_args()
     if not re.fullmatch(r"\d{4}-\d{2}", a.periodo):
         raise SystemExit("--periodo debe tener formato AAAA-MM")
 
+    if a.config is None:
+        a.config = Path(__file__).resolve().parent.parent / "assets" / "empresas" / f"{a.empresa}.yaml"
+        if not a.config.exists():
+            disponibles = sorted(x.stem for x in a.config.parent.glob("*.yaml"))
+            raise SystemExit(f"No existe la empresa '{a.empresa}'. Disponibles: {', '.join(disponibles)}")
     cfg = yaml.safe_load(a.config.read_text(encoding="utf-8"))
+    clave = cfg["empresa"].get("clave", a.empresa)
     balance, hoja_b = leer_balance(a.balance, a.hoja_balance)
     aux, hoja_a = leer_auxiliar(a.auxiliar, a.hoja_auxiliar)
     bases, base_sal_inf, tiene_nit, hoja_bs = (leer_bases(a.bases, a.hoja_bases) if a.bases
@@ -815,10 +840,10 @@ def main():
     if not a.bases:
         res.alerta("MEDIA", "No se entregó el informe de bases (Informe impuestos detallados): las bases se "
                             "calcularon como retención / tarifa y la clasificación PJ/PN salió del auxiliar.")
-    carpeta = a.salida / a.periodo
+    carpeta = a.salida / clave / a.periodo
     carpeta.mkdir(parents=True, exist_ok=True)
-    xlsx = carpeta / f"rtefte_{a.periodo}_papel_trabajo.xlsx"
-    md = carpeta / f"rtefte_{a.periodo}_informe.md"
+    xlsx = carpeta / f"rtefte_{clave}_{a.periodo}_papel_trabajo.xlsx"
+    md = carpeta / f"rtefte_{clave}_{a.periodo}_informe.md"
     escribir_excel(res, cfg, xlsx)
     texto = escribir_informe(res, cfg, md, {
         "Balance": f"{a.balance.name} [{hoja_b}]",

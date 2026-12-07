@@ -2,10 +2,17 @@
 # Revise este archivo cada enero (UVT, tarifas) o cuando se creen cuentas nuevas en la 2365.
 
 empresa:
+  clave: pluspower
   razon_social: SUPLEMENTOS PLUSPOWER S.A.S.
   nit: "901534511"
   dv: "2"
   actividad_economica: "4799"
+
+# Archivos en Drive (carpeta Retefuente/<año>), si se suben con el mismo formato que Suplecol:
+archivos_drive:
+  auxiliar: "auxiliar impuestos {mes} {anio} pluspower"
+  libro_anual: "rtefte año {anio} pluspower"
+  declaracion: "DECLARACION RTEFTE {MES} {anio} PLUSPOWER"
 
 # Valor de la UVT del año gravable
 uvt:

@@ -50,7 +50,7 @@ Resultados en `salidas/<periodo>/`:
 
 ## Configuración
 
-`.claude/skills/rtefte-mensual/assets/pluspower.yaml` contiene el NIT, la UVT de cada año, el mapeo de cuentas auxiliares de
+`.claude/skills/rtefte-mensual/assets/empresas/<empresa>.yaml` contiene el NIT, la UVT de cada año, el mapeo de cuentas auxiliares de
 la 2365 a conceptos y tarifas, los umbrales de autorretención y el prefijo de los comprobantes de nómina.
 **Cada enero** actualice la UVT. **Cuando se cree una cuenta nueva** en la 2365, agréguela al mapeo
 (el proceso avisa si encuentra una cuenta sin configurar).

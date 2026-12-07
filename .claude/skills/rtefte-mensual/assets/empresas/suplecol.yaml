@@ -1,0 +1,70 @@
+# Configuración de retención en la fuente - SUPLEMENTOS DE COLOMBIA S.A.S. (Suplecol)
+# Revise cada enero (UVT, tarifas) o cuando se creen cuentas nuevas en la 2365.
+
+empresa:
+  clave: suplecol
+  razon_social: SUPLEMENTOS DE COLOMBIA S.A.S.
+  nit: "901343973"
+  dv: "1"
+  actividad_economica: "4799"
+
+# Archivos que sube don Elkin a Drive (carpeta Retefuente/<año>), por mes:
+#   "auxiliar impuestos <mes> <año> suplecol.xlsx"  -> --auxiliar (hoja Sheet1)
+#   "rtefte año <año> suplecol sas.xlsx"            -> --balance (hoja "bce <mes>") y --bases (hoja "bases <mes>")
+#   "DECLARACION RTEFTE <MES> <AÑO> SUPLECOL SAS.pdf" -> --declaracion
+archivos_drive:
+  auxiliar: "auxiliar impuestos {mes} {anio} suplecol"
+  libro_anual: "rtefte año {anio} suplecol"
+  declaracion: "DECLARACION RTEFTE {MES} {anio} SUPLECOL"
+
+uvt:
+  2026: 52374
+
+cuentas_2365:
+  "23650502": {concepto: rentas_trabajo, tarifa: null, tipo: PN}      # Salarios art. 383
+  "23651501": {concepto: honorarios, tarifa: 0.11, tipo: PJ}
+  "23651505": {concepto: honorarios, tarifa: 0.035, tipo: PJ}         # 3,5% licenciamiento
+  "23652001": {concepto: comisiones, tarifa: 0.11, tipo: PJ}
+  "23652002": {concepto: comisiones, tarifa: 0.11, tipo: PJ}          # devolución comisiones
+  "23652501": {concepto: servicios, tarifa: 0.06, tipo: PJ}
+  "23652503": {concepto: servicios, tarifa: 0.04, tipo: PJ}
+  "23652505": {concepto: servicios, tarifa: 0.01, tipo: PJ}
+  "23652507": {concepto: servicios, tarifa: 0.035, tipo: PJ}          # restaurante
+  "23653001": {concepto: arrendamientos, tarifa: 0.035, tipo: PJ}
+  "23654001": {concepto: compras, tarifa: 0.025, tipo: PJ}
+  "23654002": {concepto: compras, tarifa: 0.025, tipo: PJ}            # devolución compras 2,5%
+  "23654004": {concepto: compras, tarifa: 0.035, tipo: PJ}
+  "23654007": {concepto: compras, tarifa: 0.001, tipo: PJ}
+  "23657501": {concepto: autorretencion_especial, tarifa: 0.012, tipo: PJ}
+
+impuestos_siigo:
+  "Retefuente Honorarios 11%": honorarios
+  "Retefuente 3.5% Licenciamiento": honorarios
+  "Retefuente 11% comisiones": comisiones
+  "Retefuente 6%": servicios
+  "Retefuente 4%": servicios
+  "Retefuente 1%": servicios
+  "Retefuente 3.5% Restaurante": servicios
+  "Retefuente arrendamiento 3.5% inmubles": arrendamientos
+  "Retefuente 2.5%": compras
+  "Retefuente 3.5% Compras": compras
+  "Retefuente 0.1%": compras
+  "ReteIVA 15%": ignorar          # va por la 2367 a la casilla 131
+
+cuentas_excluidas: ["236595"]
+cuentas_reteiva: ["2367"]
+
+salarios:
+  # En Suplecol la retención de nómina se contabiliza con comprobantes CC-1 (ej. CC-1-1106, CC-1-1107)
+  prefijo_comprobante_nomina: "CC-1"
+  base_por_defecto: 42353000
+
+autorretencion:
+  tarifa: 0.012
+  cuentas_ingreso:
+    "4135": {umbral_uvt: 10, descripcion: "Ventas"}
+    "4180": {umbral_uvt: 2, descripcion: "Servicios - fletes"}
+  cuentas_excluidas: ["4210", "4295"]
+  devoluciones: ["4175"]
+
+tolerancia: 1000

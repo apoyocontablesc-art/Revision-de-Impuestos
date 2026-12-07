@@ -18,7 +18,8 @@
 | Autorretención especial (59/68) | 1,2% (actividad 4799, desde julio 2026; mayo-junio 2026 fue 0,55%). Aplican bases mínimas de retención: 10 UVT en ventas ($523.740 en 2026), 2 UVT en servicios. El umbral se mide **por factura** (sumando todas sus líneas en la 4135), no por línea del auxiliar. Intereses (4210) y ajuste al peso (4295) se excluyen. |
 | Redondeo | Cada casilla al múltiplo de mil más cercano; los totales (130, 134, 136, 138) se suman con los valores redondeados. La diferencia con la contabilidad es ajuste al peso. |
 | Licenciamiento (S BY SIMONA GROUP) | Hoy en honorarios (29/42). Si es licencia de uso de intangible, evaluar regalías (34/47). |
-| Vencimiento | NIT termina en 1 → séptimo día hábil del mes siguiente (`scripts/vencimiento.py`). Sin pago total la declaración no produce efecto legal. |
+| Vencimiento | Día hábil según el último dígito del NIT (PlusPower 1 → 7º; Suplecol 3 → 9º) del mes siguiente (`scripts/vencimiento.py --empresa`). Sin pago total la declaración no produce efecto legal. |
+| Saldos iniciales en la 2365 | El 350 declara el movimiento del mes. Si un auxiliar trae saldo inicial (reclasificación de un mes anterior) y el borrador usa saldo final, se mueve valor entre conceptos: explicar el origen. |
 
 ## 2. Fuentes normativas
 
@@ -61,4 +62,12 @@ sus ajustes; las notas siguientes quedan solo como referencia de criterio.
 - Nov-2026: 33 de 44 facturas que superan 10 UVT tenían varias líneas; autorretención correcta ≈ $366.279 vs
   $130.519 contabilizada. (Referencia de criterio; no hay pendiente.)
 - Nov-2026: el informe de bases venía sin la columna Identificación; pedirla siempre.
+- Suplecol sep-2026: el borrador declaró honorarios y comisiones por saldo final; 23651501 y 23652001 traían
+  ±5.749,92 de saldo inicial (reclasificación de agosto). El total no cambia: es solo la distribución entre
+  casillas 29/42 y 30/43.
+- Suplecol sep-2026: autorretención calculada por línea con base mínima $524.000 (hoja "auto renta");
+  recalculada por factura da ≈ $75,79 millones vs $59,92 millones contabilizados. Fletes con base mínima
+  $100.000 (2 UVT son $104.748 en 2026).
+- Suplecol: la retención de nómina se registra con comprobantes CC-1 (no CC-992); tiene muchas personas
+  naturales en servicios y compras, y reteIVA (2367 → casilla 131).
 - Ene-2026: había PN en servicios 1% (documentos soporte) y en compras 2,5% (Olga Cecilia Rivera).
